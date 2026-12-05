@@ -2,13 +2,15 @@
   "push_to_total_events_ratio",
   "distinct_event_types_count",
   "profile_staleness_days",
-  "days_since_last_api_activity",
   "average_days_between_events",
-  "pagerank",
   "aggregate_codebase_footprint_kb",
-  "has_external_gists",
+  "repos_per_year",
+  "pagerank",
+  "betweenness_centrality",
   "degree_centrality",
   "has_no_repos",
+  "fork_to_repo_ratio",
+  "follower_to_following_ratio",
   "total_community_validation_count",
-  "follower_to_following_ratio"
+  "has_external_gists"
 ]

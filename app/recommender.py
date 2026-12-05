@@ -169,7 +169,7 @@ def recommend(user_idx: int, top_n: int = 5) -> dict:
 
 
 def load_and_init(raw_csv_path: str = None, k: int = 10):
-    from app.features import load_raw_data, compute_features
+    from app.features import compute_features, load_raw_data
 
     raw = load_raw_data(raw_csv_path)
     features = compute_features(raw)
@@ -180,4 +180,13 @@ def load_and_init(raw_csv_path: str = None, k: int = 10):
     _churn_labels = features["churned"].values
     _usernames = raw["username"].tolist() if "username" in raw.columns else []
 
+    return fit_result
+
+
+def init_from(raw: pd.DataFrame, churn_labels, k: int = 10):
+    """Initialise from data already loaded (avoids recomputing features)."""
+    global _churn_labels, _usernames
+    fit_result = fit(build_matrix(raw), k=k)
+    _churn_labels = np.asarray(churn_labels)
+    _usernames = raw["username"].tolist()
     return fit_result

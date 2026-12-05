@@ -58,7 +58,7 @@ def build_co_interest_graph(df: pd.DataFrame) -> nx.Graph:
 
 def compute_centralities(G: nx.Graph) -> pd.DataFrame:
     degree = nx.degree_centrality(G)
-    betweenness = nx.betweenness_centrality(G, k=min(100, len(G)))
+    betweenness = nx.betweenness_centrality(G, k=min(100, len(G)), seed=42)
     pagerank = nx.pagerank(G, max_iter=200)
 
     results = pd.DataFrame(

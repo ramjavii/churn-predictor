@@ -1,0 +1,19 @@
+[project]
+name = "churn-predictor"
+version = "3.0.0"
+description = "Predict which GitHub users will stop contributing, explain why, and suggest retention actions."
+requires-python = ">=3.11"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+extend-exclude = ["notebooks"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "B", "UP"]
+# B905/E741 fire on older analysis code; long lines are handled by the formatter.
+
+ignore = ["E402", "B008", "B905", "E741", "E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

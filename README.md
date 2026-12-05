@@ -1,10 +1,12 @@
-# Customer Churn Predictor
+# Churn Predictor
 
-**Final Project — Intro to Data Science — Prof. Yrupe Fresco**
+**Final Project · Intro to Data Science · Prof. Yrupe Fresco**
 
-A Dockerized web app that predicts whether a GitHub user will churn (stop being active) and recommends personalized retention actions. Built from real GitHub API data covering 300 user profiles.
+Predicts which GitHub users will stop contributing, explains **why** each one is at risk, and suggests **what to do about it**, all in an interactive dashboard. Built on real GitHub API data for 300 users.
 
-## Quick Start
+![Dashboard overview](docs/img/dashboard-overview.png)
+
+## Quick start
 
 ```bash
 git clone https://github.com/ramjavii/churn-predictor.git
@@ -12,199 +14,173 @@ cd churn-predictor
 docker compose up
 ```
 
-Open `http://localhost:8000/docs` for the interactive Swagger UI.
+Open **http://localhost:8000** for the dashboard, or **http://localhost:8000/docs** for the API.
 
-## What it does
-
-| Endpoint | Method | Description |
-|---|---|---|
-| `/health` | GET | Health check |
-| `/predict` | POST | Accepts 23 feature values → returns `churned` (bool) + `churn_probability` (0–1) |
-| `/recommend` | POST | Accepts `user_id` → returns personalized language and activity suggestions |
-| `/docs` | GET | Auto-generated interactive API documentation |
-
-## Architecture
-
-```
-GitHub API → scraper.py → raw CSV (300 users)
-                ↓
-          features.py → 23 features + churn label
-                ↓
-          features.py → 4 selection methods → 12 features selected
-                ↓
-          model.py → Random Forest → model.pkl + scaler.pkl
-                ↓
-          main.py → FastAPI (predict + recommend endpoints)
-                ↓
-          pca_analysis.py → PCA comparison (original vs. compressed)
-          recommender.py → SVD collaborative filtering
-          network_analysis.py → Co-interest graph + PageRank features
-```
-
-## API Examples
-
-### Predict churn
-
-```bash
-curl -X POST http://localhost:8000/predict \
-  -H "Content-Type: application/json" \
-  -d '{
-    "follower_to_following_ratio": 1.5,
-    "stars_per_repository": 12.3,
-    "fork_to_repo_ratio": 0.2,
-    "open_issues_per_repo": 3.1,
-    "code_to_profile_age_ratio": 0.05,
-    "push_to_total_events_ratio": 0.8,
-    "repos_per_year": 4.2,
-    "days_since_last_api_activity": 15.0,
-    "average_days_between_events": 3.5,
-    "profile_staleness_days": 30.0,
-    "total_community_validation_count": 150.0,
-    "total_starred_by_user": 45.0,
-    "total_organization_connections": 2.0,
-    "aggregate_codebase_footprint_kb": 50000.0,
-    "distinct_event_types_count": 8.0,
-    "has_no_repos": 0.0,
-    "is_b2b_affiliated": 1.0,
-    "has_invested_profile": 1.0,
-    "is_actively_hireable": 1.0,
-    "has_external_gists": 1.0,
-    "degree_centrality": 0.85,
-    "betweenness_centrality": 0.0005,
-    "pagerank": 0.005
-  }'
-```
-
-**Response:** `{"churned": false, "churn_probability": 0.35}`
-
-### Get recommendations for at-risk users
-
-```bash
-curl -X POST http://localhost:8000/recommend \
-  -H "Content-Type: application/json" \
-  -d '{"user_id": 42, "top_n": 3}'
-```
-
-**Response:**
-```json
-{
-  "user_id": 42,
-  "username": "sam",
-  "churn_probability": 0.97,
-  "language_recommendations": [{"language": "Rust", "score": 0.82}],
-  "activity_recommendations": [{"activity": "PullRequestEvent", "score": 1.04}],
-  "insight": "Similar retained users contribute to Rust projects and engage in PR/Fork activities."
-}
-```
-
-## Project Structure
-
-```
-churn-predictor/
-├── app/                         # Production code
-│   ├── scraper.py               # GitHub API data fetcher
-│   ├── features.py              # Feature generation + 4 selection methods
-│   ├── model.py                 # Random Forest training + evaluation
-│   ├── main.py                  # FastAPI application
-│   ├── pca_analysis.py          # PCA dimensionality reduction
-│   ├── recommender.py           # SVD recommendation engine
-│   └── network_analysis.py      # Co-interest graph + centrality metrics
-├── data/
-│   ├── raw/github_users.csv     # 300 scraped user profiles
-│   ├── processed/               # Features + selection comparison
-│   └── pca/                     # PCA elbow plot + 2D scatter
-├── notebooks/
-│   └── churn_analysis.ipynb     # Full analysis notebook (63 cells, executed)
-├── Dockerfile
-├── docker-compose.yml
-├── requirements.txt
-└── selected_features.json       # 12 features used by the model
-```
-
-## Feature Selection — 4 Methods Compared
-
-The project applies all four required methods:
-
-| Method | Implementation | What it found |
-|---|---|---|
-| **Filter — Variance** | `VarianceThreshold(0.01)` | Dropped `code_to_profile_age_ratio` (near-constant) |
-| **Filter — Correlation** | Pearson `|r| > 0.9` | Confirmed same feature is perfectly redundant |
-| **Filter — ANOVA** | `SelectKBest(f_classif)` | `pagerank` #1 (F=94.4), time features dominate |
-| **Wrapper — RFE** | `RFE(LogisticRegression, k=5)` | Selected `profile_staleness_days`, `pagerank`, etc. |
-| **Embedded — DT** | `DecisionTreeClassifier(max_depth=5)` | `push_to_total_events_ratio` at root split |
-| **Embedded — RF** | `RandomForest(n=100, balanced)` | `aggregate_codebase_footprint_kb` + `pagerank` lead |
-
-**12 features selected** (consensus ≥ 3/6), 11 dropped.
-
-## Model Performance
-
-| Metric | Value |
-|---|---|
-| Accuracy | 68.3% |
-| Precision | 58.1% |
-| Recall | 75.0% |
-| F1-score | 65.5% |
-| Selected features | 12 / 23 |
-| Churn rate | 39.7% |
-
-## Key Extensions
-
-### PCA — Dimensionality Reduction
-
-Compressed 12 features into 9 components (95% variance). Original features perform slightly better (F1 67.9% vs 65.2%) due to Random Forest's natural redundancy handling.
-
-### SVD — Recommendation Engine
-
-Hybrid user-language-activity matrix (300 × 158). Finds similar non-churned users in latent space and recommends languages and activity types to re-engage at-risk users.
-
-### Network Analysis — Feature Enrichment
-
-300-node co-interest graph (38K edges). **PageRank emerged as the #1 ANOVA feature** — confirming that community prestige is the strongest churn predictor. Three centrality metrics added as features: degree, betweenness, and PageRank.
-
-## Tech Stack
-
-- Python 3.11 + FastAPI + Uvicorn
-- scikit-learn + pandas + numpy
-- networkx (graph analysis)
-- joblib (model serialization)
-- matplotlib + seaborn (visualization)
-- Docker + Docker Compose
-
-## Running Locally (without Docker)
+Without Docker:
 
 ```bash
 pip install -r requirements.txt
-python app/model.py          # Train model (reads cached CSV, no API needed)
-uvicorn app.main:app --host 0.0.0.0 --port 8000
+python -m app.model                 # train (≈5 s, uses the cached CSV, no API key needed)
+uvicorn app.main:app --reload       # then open http://localhost:8000
 ```
 
-## Re-scraping Data
+## What you get
 
-To fetch fresh data from the GitHub API (requires a token):
+| | |
+|---|---|
+| **Risk overview** | KPI tiles, histogram of churn probability by risk tier, and a "user map" that places every user by behaviour (click a dot to open them). |
+| **Users ranked by risk** | Filter by tier, search by username, click any user. |
+| **Why this score** | Per-user reason codes: how much each feature pushes this user's risk up or down compared with a typical retained user. |
+| **Recommended actions** | A prescriptions engine turns the top risk drivers into concrete retention actions. |
+| **What similar users do** | SVD recommender: languages and activities of similar users who stayed. |
+| **What-if simulator** | Sliders for every model feature; the churn probability updates live. Load any user into it. |
+| **Model report** | Feature importance, 5-fold comparison of 3 models against a baseline, ROC curve, and an honest note on what the numbers mean. |
+
+![User detail](docs/img/dashboard-user.png)
+
+![Simulator and model report](docs/img/dashboard-model.png)
+
+## How it works
+
+```
+GitHub API ─► scraper.py ─► data/raw/github_users.csv (300 users, snapshot 2026-06-15)
+                                   │
+                          features.py ─► 23 features + churn label (no push in 180 days)
+                                   │      └─ network_analysis.py ─► degree / betweenness / PageRank
+                                   │
+                          features.py ─► 6 selection methods (variance, correlation, ANOVA, RFE, DT, RF)
+                                   │      → features chosen by ≥ 3 methods
+                                   │
+                          model.py   ─► log1p → scale → {LogReg, RandomForest, GradientBoosting}
+                                   │      5-fold CV, best by ROC-AUC, F1-tuned threshold,
+                                   │      held-out test, permutation importance, ablation
+                                   │      → artifacts/model.pkl, metrics.json, scores.csv
+                                   │
+                          main.py    ─► FastAPI: dashboard + JSON API
+                                          ├─ explain.py        per-user reason codes
+                                          ├─ prescriptions.py  retention actions
+                                          └─ recommender.py    SVD "similar retained users"
+```
+
+## Results
+
+Data snapshot 2026-06-15 · 300 users · 39.7% churned.
+
+| Model | CV ROC-AUC | CV F1 | CV accuracy |
+|---|---|---|---|
+| **Logistic Regression** (selected) | **0.873** | 0.743 | 0.775 |
+| Random Forest | 0.862 | 0.728 | 0.767 |
+| Gradient Boosting | 0.847 | 0.692 | 0.762 |
+| Baseline rule: "no public events in 90 days" | 0.755 | 0.716 | 0.742 |
+
+Held-out test set (60 users): ROC-AUC 0.79, recall 83%, precision 56% at threshold 0.42.
+Without the four "recent events" features the model still reaches CV ROC-AUC 0.83.
+
+`python -m app.model` prints this table; exact numbers are also in `artifacts/metrics.json` and the dashboard.
+
+**Read these honestly.** The label is "no code push in 180 days", and some features come from the last 90 days of events, so they partly describe the label. That's why the baseline rule and the ablation are reported next to the model. With 300 users, test scores move by several points between splits. See [docs/IMPROVEMENTS.md](docs/IMPROVEMENTS.md) for what would make this stronger.
+
+## API
+
+| Endpoint | Method | What it does |
+|---|---|---|
+| `/` | GET | Dashboard |
+| `/health` | GET | Health check |
+| `/predict` | POST | Score one user. **Every field is optional**; missing ones use the population median. Returns probability, tier, drivers and actions. |
+| `/recommend` | POST | `{"user_id": 42, "top_n": 3}` → SVD language/activity suggestions |
+| `/api/overview` | GET | KPIs, tier counts, probability histogram |
+| `/api/users` | GET | Users ranked by risk (`?tier=high&q=sam`) |
+| `/api/users/{id}` | GET | One user: profile, probability, drivers, actions, recommendations |
+| `/api/model` | GET | Full model report (comparison, ROC, importance, ablation, feature selection) |
+| `/api/user-map` | GET | 2-D PCA coordinates for the user map |
+| `/api/feature-ranges` | GET | Slider ranges for the simulator |
 
 ```bash
-# Create .env with your token
-echo "GITHUB_TOKEN=ghp_your_token_here" > .env
-
-# Scrape 300 users
-python app/scraper.py 300
-
-# Retrain the full pipeline
-python app/features.py && python app/model.py
+curl -X POST http://localhost:8000/predict -H "Content-Type: application/json" \
+  -d '{"has_no_repos": 0, "profile_staleness_days": 400, "distinct_event_types_count": 1}'
 ```
 
-## Notebook
+```json
+{
+  "churn_probability": 0.58,
+  "churned": true,
+  "risk_tier": "medium",
+  "drivers": [{"label": "Days since profile update", "value": 400, "typical_retained_value": 17, "impact": 0.20, "direction": "raises risk"}, "..."],
+  "actions": [{"action": "Prompt a profile refresh", "why": "...", "priority": "medium"}, "..."]
+}
+```
 
-`notebooks/churn_analysis.ipynb` contains the complete analysis pipeline with 63 cells across 9 sections:
+## Feature selection: 6 methods compared
 
-1. Project Setup
-2. Data Pipeline (raw data EDA + histograms)
-3. Feature Generation (20 features, churn rate, distributions by class)
-4. Feature Selection (all 6 methods + combined consensus table)
-5. PCA (elbow plot, 2D scatter, original vs. PCA comparison)
-6. Network Analysis (co-interest graph visualization, PageRank analysis)
-7. SVD Recommender (matrix factorization, example recommendations)
-8. Prediction API (endpoint demo, active vs. inactive user predictions)
-9. Conclusions (top insights, method comparison, limitations)
+| Method | Implementation |
+|---|---|
+| Filter: variance | `VarianceThreshold(0.01)` |
+| Filter: correlation | Pearson \|r\| > 0.9 |
+| Filter: ANOVA | `SelectKBest(f_classif)` |
+| Wrapper: RFE | `RFE(LogisticRegression, k=5)` |
+| Embedded: decision tree | `DecisionTreeClassifier(max_depth=5)` |
+| Embedded: random forest | `RandomForest(n=100, balanced)` |
 
-All cells are executed with outputs included in the committed notebook.
+Features chosen by at least 3 of 6 methods are used. Selection runs on the training split only, so the test set stays unseen. Run `python app/features.py` for the full tables.
+
+## Extensions
+
+- **PCA** (`app/pca_analysis.py`): compression to 95% variance vs. original features. The dashboard's user map uses a 2-D PCA projection.
+- **SVD recommender** (`app/recommender.py`): user × (language + activity) matrix; finds similar retained users and suggests what they do.
+- **Network analysis** (`app/network_analysis.py`): 300-node co-interest graph; degree, betweenness and PageRank become features.
+- **Explanations + prescriptions** (`app/explain.py`, `app/prescriptions.py`): per-user reason codes and rule-based retention actions.
+
+## Project structure
+
+```
+churn-predictor/
+├── app/
+│   ├── config.py            # paths, snapshot date, churn window, risk tiers, labels
+│   ├── scraper.py           # GitHub API fetcher
+│   ├── features.py          # 23 features + 6 selection methods
+│   ├── network_analysis.py  # co-interest graph + centralities
+│   ├── model.py             # model comparison, training, metrics
+│   ├── transforms.py        # log1p transform used in the model pipeline
+│   ├── explain.py           # per-user reason codes
+│   ├── prescriptions.py     # retention actions
+│   ├── recommender.py       # SVD recommender
+│   ├── pca_analysis.py      # PCA study
+│   ├── main.py              # FastAPI app
+│   └── static/              # dashboard (HTML + bundled Chart.js, works offline)
+├── data/                    # raw CSV, processed features, PCA plots
+├── notebooks/churn_analysis.ipynb
+├── tests/                   # pytest suite (features, API, prescriptions)
+├── docs/
+│   ├── IMPROVEMENTS.md      # what to do next, and what needs an API key
+│   ├── saas-roadmap/        # design docs carried over from the old chrun_predictor repo
+│   └── img/                 # screenshots
+├── .github/workflows/ci.yml # lint + train + test on every push
+├── Dockerfile, docker-compose.yml
+└── requirements.txt, requirements-dev.txt, pyproject.toml
+```
+
+## Development
+
+```bash
+pip install -r requirements-dev.txt
+ruff check app tests
+pytest -q          # trains automatically if no model is saved yet
+```
+
+## Re-scraping data
+
+Needs a GitHub token (a classic token with no scopes is enough for public data):
+
+```bash
+echo "GITHUB_TOKEN=ghp_your_token_here" > .env
+python app/scraper.py 300
+python -m app.model
+```
+
+## History
+
+This repo now also contains the useful parts of the earlier **chrun_predictor** prototype (a SaaS customer-churn design). Its explanation and prescriptions ideas are implemented here (`explain.py`, `prescriptions.py`), its test/lint/CI setup was adopted, and its design documents live in [docs/saas-roadmap/](docs/saas-roadmap/). Its code was not copied over: it could not run (the database models were never committed) and it targeted a different dataset.
+
+## Tech stack
+
+Python 3.11+ · FastAPI · scikit-learn · pandas · networkx · SciPy · Chart.js · Docker · GitHub Actions
