@@ -1,12 +1,10 @@
+import logging
 import os
 import sys
 import time
-import logging
 
-import requests
 import pandas as pd
-
-from typing import Optional
+import requests
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -27,7 +25,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger("scraper")
 
 
-def _api_get(url: str) -> Optional[requests.Response]:
+def _api_get(url: str) -> requests.Response | None:
     resp = requests.get(url, headers=HEADERS, timeout=30)
     if resp.status_code == 404:
         return None
@@ -57,7 +55,7 @@ def _get_paginated(url: str, max_pages: int = 10) -> list[dict]:
     return results
 
 
-def fetch_user_profile(username: str) -> Optional[dict]:
+def fetch_user_profile(username: str) -> dict | None:
     url = f"{API_BASE}/users/{username}"
     resp = _api_get(url)
     return resp.json() if resp else None

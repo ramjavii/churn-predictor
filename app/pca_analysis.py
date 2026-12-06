@@ -3,16 +3,18 @@ import sys
 from pathlib import Path
 
 import joblib
-import numpy as np
-import pandas as pd
 import matplotlib
+import numpy as np
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-
 from sklearn.decomposition import PCA
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import (
-    accuracy_score, precision_score, recall_score, f1_score, confusion_matrix,
+    accuracy_score,
+    f1_score,
+    precision_score,
+    recall_score,
 )
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
@@ -20,7 +22,7 @@ from sklearn.preprocessing import StandardScaler
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from app.features import compute_features, load_raw_data, get_selected_features, select_features
+from app.features import compute_features, get_selected_features, load_raw_data, select_features
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +68,7 @@ def run_pca(random_state: int = 42):
     ax.axvline(x=n_comps, color="red", linestyle=":", alpha=0.7, label=f"95% at {n_comps} comps")
     ax.set_xlabel("Number of Components", fontsize=12)
     ax.set_ylabel("Cumulative Explained Variance", fontsize=12)
-    ax.set_title("PCA Elbow Plot — 95% Variance at {} Components".format(n_comps), fontsize=13)
+    ax.set_title(f"PCA Elbow Plot — 95% Variance at {n_comps} Components", fontsize=13)
     ax.legend()
     ax.grid(alpha=0.3)
     fig.tight_layout()
@@ -130,7 +132,7 @@ def run_pca(random_state: int = 42):
     print("=" * 65)
     print("  PCA — Model Performance Comparison")
     print("-" * 65)
-    print(f"  {'Metric':<16} {'Original (11 feat)':>18} {'PCA ({} comp)'.format(n_comps):>18}")
+    print(f"  {'Metric':<16} {'Original (11 feat)':>18} {f'PCA ({n_comps} comp)':>18}")
     print("-" * 65)
     for k in ["accuracy", "precision", "recall", "f1"]:
         print(f"  {k.capitalize():<16} {metrics_orig[k]:18.4f} {metrics_pca[k]:18.4f}")
@@ -164,12 +166,12 @@ def run_pca(random_state: int = 42):
     if metrics_pca["f1"] >= metrics_orig["f1"] * 0.95:
         print(f"  COMPARABLY to original features ({metrics_pca['f1']:.3f} vs {metrics_orig['f1']:.3f} F1).")
         print(f"  The 95%% variance is captured in only {n_comps} components.")
-        print(f"  PCA provides massive dimensionality reduction with minimal loss.")
+        print("  PCA provides massive dimensionality reduction with minimal loss.")
     else:
         print(f"  WORSE than original features ({metrics_pca['f1']:.3f} vs {metrics_orig['f1']:.3f} F1).")
         print(f"  The information lost when compressing {len(selected)} features")
         print(f"  into {n_comps} components is significant enough to hurt performance.")
-        print(f"  The original features capture non-linear relationships that PCA cannot.")
+        print("  The original features capture non-linear relationships that PCA cannot.")
     print("=" * 65)
 
     return metrics_orig, metrics_pca, n_comps

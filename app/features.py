@@ -1,20 +1,20 @@
 import logging
 import sys
 from pathlib import Path
-from typing import Optional
 
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import pandas as pd
-
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.feature_selection import VarianceThreshold, RFE, SelectKBest, f_classif
+from sklearn.feature_selection import RFE, SelectKBest, VarianceThreshold, f_classif
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeClassifier
+
+from app.config import CHURN_WINDOW_DAYS  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -62,10 +62,13 @@ def load_raw_data(path: str = None) -> pd.DataFrame:
 
 
 def compute_features(
-    df: pd.DataFrame, today: Optional[pd.Timestamp] = None
+    df: pd.DataFrame, today: pd.Timestamp | None = None
 ) -> pd.DataFrame:
     if today is None:
-        today = pd.Timestamp.now(tz="utc")
+        # Use the date the data was scraped, not "now". Using "now" made the
+        # labels drift every day (39.7% churn in June became ~80% by December).
+        from app.config import snapshot_date
+        today = snapshot_date(df)
 
     result = pd.DataFrame()
     result["username"] = df["username"]
@@ -101,10 +104,14 @@ def compute_features(
     result["repos_per_year"] = public_repos / profile_age_years_safe
 
     days_event = (today - most_recent_event).dt.days
-    result["days_since_last_api_activity"] = days_event.fillna(9999).astype(float)
+    # The Events API only returns the last 90 days; no event => cap at 91 days
+    # (a 9999 sentinel distorted scaling for linear models).
+    result["days_since_last_api_activity"] = days_event.fillna(91).clip(upper=91).astype(float)
     days_push = (today - most_recent_push).dt.days
     result["days_since_last_code_push"] = days_push.fillna(9999).astype(float)
-    result["average_days_between_events"] = profile_age_days_safe / total_events_safe
+    # The Events API covers ~90 days, so spread the events over that window
+    # (dividing account age by 90 days of events gave values like 6,690 days).
+    result["average_days_between_events"] = (90.0 / total_events_safe).where(total_events > 0, 91.0)
     result["profile_staleness_days"] = (today - updated).dt.days.fillna(0).astype(float)
 
     result["total_community_validation_count"] = total_stars
@@ -126,7 +133,7 @@ def compute_features(
     from app.network_analysis import add_network_features
     result = add_network_features(result)
 
-    result["churned"] = (result["days_since_last_code_push"] > 180).astype(int)
+    result["churned"] = (result["days_since_last_code_push"] > CHURN_WINDOW_DAYS).astype(int)
 
     result.replace([np.inf, -np.inf], np.nan, inplace=True)
     result.fillna(0, inplace=True)

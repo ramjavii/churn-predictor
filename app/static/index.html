@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Churn Predictor · Dashboard</title>
+<script src="/static/vendor/chart.umd.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f6f6f4;
+    --surface: #ffffff;
+    --surface-2: #f1f1ef;
+    --ink: #191919;
+    --ink-2: #666666;
+    --grid: #e7e7e7;
+    --border: #e3e3e0;
+    --accent: #257de0;
+    --accent-2: #f47230;
+    --good: #0aac23;
+    --warn: #f2a600;
+    --crit: #dc3c3d;
+    --good-ink: #006c10;
+    --warn-ink: #8a5a00;
+    --crit-ink: #b42526;
+    --shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b;
+      --surface: #191919;
+      --surface-2: #222222;
+      --ink: #efefef;
+      --ink-2: #9c9c9c;
+      --grid: #303030;
+      --border: #2c2c2c;
+      --accent: #338ced;
+      --accent-2: #e76624;
+      --good: #0aac23;
+      --warn: #fbb315;
+      --crit: #eb6263;
+      --good-ink: #4cd162;
+      --warn-ink: #fbb315;
+      --crit-ink: #ff8a8a;
+      --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 28px 32px 8px; display: flex; flex-wrap: wrap; align-items: end; gap: 12px 24px; justify-content: space-between; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -.01em; }
+  h2 { font-size: 15px; margin: 0 0 2px; }
+  .sub { color: var(--ink-2); font-size: 13px; }
+  nav a { color: var(--ink-2); text-decoration: none; margin-left: 16px; font-size: 13px; }
+  nav a:hover { color: var(--ink); }
+  main { padding: 8px 32px 40px; display: grid; gap: 16px; grid-template-columns: repeat(12, 1fr); max-width: 1440px; margin: 0 auto; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; box-shadow: var(--shadow); min-width: 0; }
+  .span-12 { grid-column: span 12; } .span-8 { grid-column: span 8; } .span-7 { grid-column: span 7; }
+  .span-6 { grid-column: span 6; } .span-5 { grid-column: span 5; } .span-4 { grid-column: span 4; }
+  @media (max-width: 1000px) { .span-8,.span-7,.span-6,.span-5,.span-4 { grid-column: span 12; } main, header { padding-left: 16px; padding-right: 16px; } }
+  .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; grid-column: span 12; }
+  @media (max-width: 1000px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+  .kpi .label { color: var(--ink-2); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .kpi .value { font-size: 30px; font-weight: 650; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .kpi .note { color: var(--ink-2); font-size: 12px; }
+  .chart { position: relative; height: 260px; margin-top: 12px; }
+  .chart.tall { height: 340px; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .badge::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .badge.high { color: var(--crit-ink); background: color-mix(in srgb, var(--crit) 14%, transparent); }
+  .badge.medium { color: var(--warn-ink); background: color-mix(in srgb, var(--warn) 18%, transparent); }
+  .badge.low { color: var(--good-ink); background: color-mix(in srgb, var(--good) 14%, transparent); }
+  .badge.high::before { background: var(--crit); } .badge.medium::before { background: var(--warn); } .badge.low::before { background: var(--good); }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0; }
+  .chip { border: 1px solid var(--border); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 5px 12px; cursor: pointer; font: inherit; font-size: 13px; }
+  .chip[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+  input[type=search] { flex: 1; min-width: 160px; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--ink); font: inherit; }
+  #users { display: flex; flex-direction: column; }
+  #users .table-wrap { flex: 1 1 0; min-height: 420px; }
+  .table-wrap { overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--surface-2); font-size: 12px; color: var(--ink-2); font-weight: 600; z-index: 1; }
+  td.num, th.num { text-align: right; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover, tbody tr.selected { background: var(--surface-2); }
+  .bar { height: 6px; border-radius: 3px; background: var(--grid); width: 90px; display: inline-block; vertical-align: middle; margin-left: 8px; overflow: hidden; }
+  .bar > span { display: block; height: 100%; border-radius: 3px; }
+  .detail-empty { color: var(--ink-2); display: grid; place-items: center; min-height: 300px; text-align: center; }
+  .gauge { display: flex; align-items: baseline; gap: 12px; margin: 6px 0 4px; }
+  .gauge .big { font-size: 44px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .meter { height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--good) 0 40%, var(--warn) 40% 70%, var(--crit) 70% 100%); position: relative; margin: 6px 0 16px; opacity: .9; }
+  .meter i { position: absolute; top: -5px; width: 4px; height: 20px; background: var(--ink); border-radius: 2px; transform: translateX(-2px); }
+  .facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+  .fact { background: var(--surface-2); border-radius: 8px; padding: 8px 10px; }
+  .fact b { display: block; font-size: 16px; font-variant-numeric: tabular-nums; }
+  .fact span { color: var(--ink-2); font-size: 12px; }
+  .actions { display: grid; gap: 8px; margin-top: 8px; }
+  .action { border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 8px; padding: 10px 12px; }
+  .action b { display: block; margin-bottom: 2px; }
+  .action small { color: var(--ink-2); }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .tag { background: var(--surface-2); border-radius: 6px; padding: 2px 8px; font-size: 12px; }
+  .section-title { margin: 16px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); }
+  .sim-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px 24px; margin-top: 12px; }
+  .sim-row label { display: flex; justify-content: space-between; font-size: 13px; gap: 8px; }
+  .sim-row label span:last-child { font-variant-numeric: tabular-nums; color: var(--ink-2); }
+  .sim-row input { width: 100%; accent-color: var(--accent); }
+  .sim-result { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .callout { border-left: 4px solid var(--warn); background: color-mix(in srgb, var(--warn) 8%, var(--surface)); }
+  .callout ul { margin: 8px 0 0; padding-left: 18px; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); margin-top: 6px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+  button.primary { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 7px 14px; font: inherit; cursor: pointer; }
+  button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--border); border-radius: 8px; padding: 7px 14px; font: inherit; cursor: pointer; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Churn Predictor</h1>
+    <div class="sub" id="subtitle">Loading…</div>
+  </div>
+  <nav><a href="#users">At-risk users</a><a href="#simulator">What-if simulator</a><a href="#model">Model</a><a href="/docs">API docs</a></nav>
+</header>
+
+<main>
+  <section class="kpis" id="kpis"></section>
+
+  <section class="card span-7">
+    <h2>How risky is everyone?</h2>
+    <div class="sub">Users by predicted churn probability. Bars are coloured by risk tier.</div>
+    <div class="chart"><canvas id="histChart" aria-label="Histogram of churn probability"></canvas></div>
+    <div class="legend"><span><i style="background:var(--good)"></i>Low (&lt; 40%)</span><span><i style="background:var(--warn)"></i>Medium (40–70%)</span><span><i style="background:var(--crit)"></i>High (≥ 70%)</span></div>
+  </section>
+
+  <section class="card span-5">
+    <h2>User map</h2>
+    <div class="sub">Each dot is a user, placed by behaviour (PCA of model features). Click a dot to open it.</div>
+    <div class="chart"><canvas id="mapChart" aria-label="Scatter of users by behaviour"></canvas></div>
+    <div class="legend"><span><i style="background:var(--good)"></i>Low</span><span><i style="background:var(--warn)"></i>Medium</span><span><i style="background:var(--crit)"></i>High</span></div>
+  </section>
+
+  <section class="card span-7" id="users">
+    <h2>Users ranked by risk</h2>
+    <div class="sub">Click a user to see why they are at risk and what to do about it.</div>
+    <div class="toolbar">
+      <button class="chip" data-tier="" aria-pressed="true">All</button>
+      <button class="chip" data-tier="high" aria-pressed="false">High</button>
+      <button class="chip" data-tier="medium" aria-pressed="false">Medium</button>
+      <button class="chip" data-tier="low" aria-pressed="false">Low</button>
+      <input type="search" id="search" placeholder="Search username…">
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>User</th><th>Risk</th><th class="num">Churn probability</th><th class="num">Followers</th><th class="num">Repos</th><th class="num">Days since push</th></tr></thead>
+        <tbody id="userRows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card span-5" id="detail">
+    <div class="detail-empty">Select a user to see their risk drivers,<br>recommended actions and suggestions.</div>
+  </section>
+
+  <section class="card span-12" id="simulator">
+    <div style="display:flex;justify-content:space-between;align-items:start;gap:16px;flex-wrap:wrap">
+      <div>
+        <h2>What-if simulator</h2>
+        <div class="sub">Move the sliders to see how the churn probability responds. Starts at the typical user; “Load into simulator” on a user copies their values here.</div>
+      </div>
+      <div class="sim-result">
+        <div class="gauge" style="margin:0"><span class="big" id="simProb">–</span><span id="simBadge"></span></div>
+        <button class="ghost" id="simReset">Reset</button>
+      </div>
+    </div>
+    <div class="meter" style="margin-top:12px"><i id="simNeedle" style="left:0%"></i></div>
+    <div class="sim-grid" id="simGrid"></div>
+  </section>
+
+  <section class="card span-4" id="model">
+    <h2>What drives churn overall</h2>
+    <div class="sub">Drop in ROC-AUC when each feature is shuffled (test set).</div>
+    <div class="chart tall"><canvas id="impChart" aria-label="Feature importance"></canvas></div>
+  </section>
+
+  <section class="card span-4">
+    <h2>Model comparison</h2>
+    <div class="sub">5-fold cross-validated ROC-AUC. Higher is better; 0.5 is a coin flip.</div>
+    <div class="chart tall"><canvas id="cmpChart" aria-label="Model comparison"></canvas></div>
+  </section>
+
+  <section class="card span-4">
+    <h2>ROC curve (held-out test)</h2>
+    <div class="sub" id="rocSub"></div>
+    <div class="chart tall"><canvas id="rocChart" aria-label="ROC curve"></canvas></div>
+  </section>
+
+  <section class="card span-12 callout" id="honesty"></section>
+</main>
+
+<script>
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const pct = (v, d = 0) => (v * 100).toFixed(d) + "%";
+const fmt = v => v == null ? "—" : Number(v).toLocaleString();
+const tierOf = p => p >= 0.7 ? "high" : p >= 0.4 ? "medium" : "low";
+const tierColor = t => ({ high: css("--crit"), medium: css("--warn"), low: css("--good") })[t];
+const badge = t => `<span class="badge ${t}">${t[0].toUpperCase() + t.slice(1)}</span>`;
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const api = async (path, opts) => { const r = await fetch(path, opts); if (!r.ok) throw new Error(path + " " + r.status); return r.json(); };
+
+Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+Chart.defaults.color = css("--ink-2");
+Chart.defaults.borderColor = css("--grid");
+Chart.defaults.plugins.legend.display = false;
+Chart.defaults.maintainAspectRatio = false;
+Chart.defaults.animation.duration = 350;
+Chart.defaults.plugins.tooltip.backgroundColor = css("--ink");
+Chart.defaults.plugins.tooltip.titleColor = css("--surface");
+Chart.defaults.plugins.tooltip.bodyColor = css("--surface");
+Chart.defaults.plugins.tooltip.padding = 10;
+Chart.defaults.plugins.tooltip.cornerRadius = 8;
+
+let state = { tier: "", q: "", selected: null, ranges: [], sim: {} };
+
+async function init() {
+  const [ov, model, map, ranges] = await Promise.all([api("/api/overview"), api("/api/model"), api("/api/user-map"), api("/api/feature-ranges")]);
+  document.getElementById("subtitle").textContent =
+    `${ov.n_users} GitHub users · data snapshot ${ov.snapshot_date} · churn = ${ov.churn_definition.toLowerCase()}`;
+
+  const t = ov.test_metrics;
+  const kpis = [
+    ["Users scored", ov.n_users, "from the GitHub API"],
+    ["Actual churn rate", pct(ov.churn_rate, 1), "no push in 180 days"],
+    ["High-risk users", ov.tiers.high, `${ov.tiers.medium} more at medium risk`],
+    ["Model ROC-AUC", t.roc_auc.toFixed(2), `${ov.model}, held-out test`],
+    ["Churners caught", pct(t.recall), `precision ${pct(t.precision)} at threshold ${ov.threshold}`],
+  ];
+  document.getElementById("kpis").innerHTML = kpis.map(([l, v, n]) =>
+    `<div class="card kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="note">${n}</div></div>`).join("");
+
+  // Histogram
+  const h = ov.probability_histogram;
+  new Chart(histChart, {
+    type: "bar",
+    data: { labels: h.map(b => `${Math.round(b.from * 100)}–${Math.round(b.to * 100)}%`),
+      datasets: [{ data: h.map(b => b.count), backgroundColor: h.map(b => tierColor(tierOf(b.from + 0.05))), borderRadius: 4, borderSkipped: "start", barPercentage: 0.92, categoryPercentage: 1 }] },
+    options: { scales: { y: { title: { display: true, text: "Users" }, ticks: { precision: 0 }, grid: { color: css("--grid") } }, x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: false, font: { size: 11 } }, title: { display: true, text: "Predicted churn probability" } } },
+      plugins: { tooltip: { callbacks: { label: c => `${c.raw} users` } } } },
+  });
+
+  // User map
+  new Chart(mapChart, {
+    type: "scatter",
+    data: { datasets: [{ data: map,
+      pointBackgroundColor: map.map(d => tierColor(tierOf(d.p))), pointBorderColor: css("--surface"), pointBorderWidth: 1, pointRadius: 4, pointHoverRadius: 7 }] },
+    options: { scales: { x: { title: { display: true, text: "Behaviour axis 1" }, grid: { color: css("--grid") }, ticks: { display: false } },
+                         y: { title: { display: true, text: "Behaviour axis 2" }, grid: { color: css("--grid") }, ticks: { display: false } } },
+      plugins: { tooltip: { callbacks: { label: c => `${c.raw.username}: ${pct(c.raw.p)} churn risk` } } },
+      onClick: (e, els) => { if (els.length) openUser(map[els[0].index].user_id); },
+      onHover: (e, els) => e.native.target.style.cursor = els.length ? "pointer" : "default" },
+  });
+
+  // Importance
+  const imp = model.feature_importance.slice(0, 10);
+  new Chart(impChart, {
+    type: "bar",
+    data: { labels: imp.map(d => d.label), datasets: [{ data: imp.map(d => Math.max(d.importance, 0)), backgroundColor: css("--accent"), borderRadius: 4, borderSkipped: "start", barPercentage: 0.7 }] },
+    options: { indexAxis: "y", scales: { x: { grid: { color: css("--grid") }, title: { display: true, text: "AUC drop when shuffled" } }, y: { grid: { display: false } } },
+      plugins: { tooltip: { callbacks: { label: c => `AUC drop ${imp[c.dataIndex].importance.toFixed(3)} ± ${imp[c.dataIndex].std.toFixed(3)}` } } } },
+  });
+
+  // Comparison
+  const cmp = model.cv_comparison;
+  new Chart(cmpChart, {
+    type: "bar",
+    data: { labels: cmp.map(d => d.model.replace(" (no recent events)", "")),
+      datasets: [{ data: cmp.map(d => d.roc_auc), borderRadius: 4, borderSkipped: "start", barPercentage: 0.6,
+        backgroundColor: cmp.map(d => d.model === model.best_model ? css("--accent") : d.model.startsWith("Baseline") ? css("--grid") : color_mix(css("--accent"))) }] },
+    options: { indexAxis: "y", scales: { x: { min: 0.5, max: 1, grid: { color: css("--grid") }, title: { display: true, text: "ROC-AUC" } }, y: { grid: { display: false } } },
+      plugins: { tooltip: { callbacks: { label: c => { const d = cmp[c.dataIndex]; return [`AUC ${d.roc_auc.toFixed(3)}`, `F1 ${d.f1.toFixed(3)}`, `Accuracy ${d.accuracy.toFixed(3)}`]; } } } } },
+  });
+
+  // ROC
+  const roc = model.roc_curve.fpr.map((x, i) => ({ x, y: model.roc_curve.tpr[i] }));
+  document.getElementById("rocSub").textContent = `${model.best_model}: AUC ${t.roc_auc.toFixed(3)} on ${model.n_users * 0.2} unseen users.`;
+  new Chart(rocChart, {
+    type: "scatter",
+    data: { datasets: [
+      { data: roc, showLine: true, borderColor: css("--accent"), borderWidth: 2, pointRadius: 0, stepped: false, label: "Model" },
+      { data: [{ x: 0, y: 0 }, { x: 1, y: 1 }], showLine: true, borderColor: css("--ink-2"), borderDash: [4, 4], borderWidth: 1, pointRadius: 0, label: "Random guess" }] },
+    options: { plugins: { legend: { display: true, position: "bottom", labels: { boxWidth: 12, boxHeight: 2 } },
+        tooltip: { callbacks: { label: c => `False alarms ${pct(c.raw.x)} · churners caught ${pct(c.raw.y)}` } } },
+      scales: { x: { min: 0, max: 1, title: { display: true, text: "False positive rate" }, grid: { color: css("--grid") } },
+                y: { min: 0, max: 1, title: { display: true, text: "True positive rate" }, grid: { color: css("--grid") } } } },
+  });
+
+  // Honesty callout
+  const base = cmp.find(d => d.model.startsWith("Baseline"));
+  const abl = model.ablation_without_recent_activity;
+  document.getElementById("honesty").innerHTML = `<h2>Reading these numbers honestly</h2>
+    <ul>
+      <li>The churn label is “no code push in 180 days”, and several features come from the last 90 days of public events, so they partly describe the label itself. A one-line rule (“no public events in 90 days ⇒ churn”) already reaches AUC ${base.roc_auc.toFixed(2)}; the model reaches ${cmp.find(d => d.model === model.best_model).roc_auc.toFixed(2)}.</li>
+      <li>Without those recent-activity features the model still scores AUC ${abl.cv_roc_auc.toFixed(2)}, so profile and community signals carry real predictive power.</li>
+      <li>The dataset is 300 users (60 in the test set), so scores move by several points between runs. More data is the single biggest improvement.</li>
+    </ul>`;
+
+  // Simulator
+  state.ranges = ranges;
+  resetSim();
+  await loadUsers();
+}
+
+function color_mix(hex) { return `color-mix(in srgb, ${hex} 55%, transparent)`; }
+
+async function loadUsers() {
+  const params = new URLSearchParams();
+  if (state.tier) params.set("tier", state.tier);
+  if (state.q) params.set("q", state.q);
+  const users = await api("/api/users?" + params);
+  document.getElementById("userRows").innerHTML = users.map(u => `
+    <tr data-id="${u.user_id}" class="${u.user_id === state.selected ? "selected" : ""}">
+      <td><b>${esc(u.username)}</b></td>
+      <td>${badge(u.risk_tier)}</td>
+      <td class="num">${pct(u.churn_probability)}<span class="bar"><span style="width:${u.churn_probability * 100}%;background:${tierColor(u.risk_tier)}"></span></span></td>
+      <td class="num">${fmt(u.followers)}</td>
+      <td class="num">${fmt(u.public_repos)}</td>
+      <td class="num">${u.days_since_last_push == null ? "never" : fmt(u.days_since_last_push)}</td>
+    </tr>`).join("") || `<tr><td colspan="6" class="sub">No users match.</td></tr>`;
+}
+
+let driverChart;
+async function openUser(id) {
+  state.selected = id;
+  document.querySelectorAll("#userRows tr").forEach(r => r.classList.toggle("selected", +r.dataset.id === id));
+  const u = await api(`/api/users/${id}`);
+  const rec = u.recommendations || {};
+  const el = document.getElementById("detail");
+  el.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:start;gap:8px">
+      <div><h2><a href="${esc(u.profile_url)}" target="_blank" rel="noopener">${esc(u.username)}</a></h2><div class="sub">${esc(u.name || "")}</div></div>
+      <button class="primary" id="loadSim">Load into simulator</button>
+    </div>
+    <div class="gauge"><span class="big">${pct(u.churn_probability)}</span>${badge(u.risk_tier)}<span class="sub">${u.actually_churned ? "has churned (label)" : "still active (label)"}</span></div>
+    <div class="meter"><i style="left:${u.churn_probability * 100}%"></i></div>
+    <div class="facts">
+      <div class="fact"><b>${fmt(u.followers)}</b><span>followers</span></div>
+      <div class="fact"><b>${fmt(u.public_repos)}</b><span>public repos</span></div>
+      <div class="fact"><b>${fmt(u.stars_received)}</b><span>stars received</span></div>
+      <div class="fact"><b>${u.days_since_last_push == null ? "never" : fmt(u.days_since_last_push)}</b><span>days since push</span></div>
+    </div>
+    <div class="section-title">Why this score</div>
+    <div class="sub">Change in churn probability if this one feature looked like a typical retained user. <span style="color:var(--crit-ink)">Red raises risk</span>, <span style="color:var(--accent)">blue lowers it</span>.</div>
+    <div class="chart" style="height:${60 + u.drivers.length * 34}px"><canvas id="drvChart"></canvas></div>
+    <div class="section-title">Recommended actions</div>
+    <div class="actions">${u.actions.map(a => `<div class="action" style="border-left-color:${tierColor(a.priority)}"><b>${esc(a.action)}</b><small>${esc(a.why)}${a.based_on ? ` <i>(based on: ${esc(a.based_on)})</i>` : ""}</small></div>`).join("")}</div>
+    ${rec.language_recommendations ? `
+    <div class="section-title">What similar retained users do</div>
+    <div class="sub">${esc(rec.insight)}</div>
+    <div class="tags">${rec.language_recommendations.map(l => `<span class="tag">${esc(l.language)}</span>`).join("")}${rec.activity_recommendations.map(a => `<span class="tag">${esc(a.activity.replace("Event", ""))}</span>`).join("")}</div>` : ""}
+    ${u.languages.length ? `<div class="section-title">Languages they use</div><div class="tags">${u.languages.slice(0, 14).map(l => `<span class="tag">${esc(l)}</span>`).join("")}</div>` : ""}`;
+
+  driverChart?.destroy();
+  const d = u.drivers;
+  driverChart = new Chart(drvChart, {
+    type: "bar",
+    data: { labels: d.map(x => x.label), datasets: [{ data: d.map(x => x.impact * 100), backgroundColor: d.map(x => x.impact > 0 ? css("--crit") : css("--accent")), borderRadius: 4, borderSkipped: false, barPercentage: 0.7 }] },
+    options: { indexAxis: "y", scales: { x: { grid: { color: css("--grid") }, ticks: { maxRotation: 0, maxTicksLimit: 6, callback: v => (v > 0 ? "+" : "") + v + " pts" } }, y: { grid: { display: false } } },
+      plugins: { tooltip: { callbacks: { label: c => { const x = d[c.dataIndex]; return [`${x.impact > 0 ? "+" : ""}${(x.impact * 100).toFixed(1)} percentage points`, `This user: ${fmt(x.value)}`, `Typical retained user: ${fmt(x.typical_retained_value)}`]; } } } } },
+  });
+  document.getElementById("loadSim").onclick = () => { state.sim = { ...u.feature_values }; renderSim(); document.getElementById("simulator").scrollIntoView({ behavior: "smooth" }); };
+  if (window.innerWidth < 1000) el.scrollIntoView({ behavior: "smooth" });
+}
+
+function resetSim() { state.sim = Object.fromEntries(state.ranges.map(r => [r.feature, r.median])); renderSim(); }
+
+function renderSim() {
+  document.getElementById("simGrid").innerHTML = state.ranges.map(r => {
+    const v = state.sim[r.feature];
+    const max = Math.max(r.max, v), min = Math.min(r.min, v);
+    const step = r.binary ? 1 : (max - min) / 200 || 0.001;
+    return `<div class="sim-row"><label for="sim-${r.feature}"><span>${esc(r.label)}</span><span id="simv-${r.feature}">${r.binary ? (v ? "Yes" : "No") : fmt(+v.toPrecision(3))}</span></label>
+      <input type="range" id="sim-${r.feature}" data-f="${r.feature}" min="${min}" max="${max}" step="${step}" value="${v}"></div>`;
+  }).join("");
+  document.querySelectorAll("#simGrid input").forEach(inp => inp.addEventListener("input", e => {
+    const f = e.target.dataset.f, r = state.ranges.find(x => x.feature === f), v = +e.target.value;
+    state.sim[f] = v;
+    document.getElementById("simv-" + f).textContent = r.binary ? (v ? "Yes" : "No") : fmt(+v.toPrecision(3));
+    scheduleSim();
+  }));
+  scheduleSim();
+}
+
+let simTimer;
+function scheduleSim() { clearTimeout(simTimer); simTimer = setTimeout(runSim, 120); }
+async function runSim() {
+  const r = await api("/predict", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(state.sim) });
+  document.getElementById("simProb").textContent = pct(r.churn_probability);
+  document.getElementById("simBadge").innerHTML = badge(r.risk_tier);
+  document.getElementById("simNeedle").style.left = (r.churn_probability * 100) + "%";
+}
+
+document.querySelectorAll(".chip").forEach(c => c.addEventListener("click", () => {
+  document.querySelectorAll(".chip").forEach(x => x.setAttribute("aria-pressed", x === c));
+  state.tier = c.dataset.tier; loadUsers();
+}));
+let searchTimer;
+document.getElementById("search").addEventListener("input", e => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { state.q = e.target.value.trim(); loadUsers(); }, 200); });
+document.getElementById("userRows").addEventListener("click", e => { const tr = e.target.closest("tr[data-id]"); if (tr) openUser(+tr.dataset.id); });
+document.getElementById("simReset").addEventListener("click", resetSim);
+
+init().catch(err => { document.getElementById("subtitle").textContent = "Could not load data: " + err.message; });
+</script>
+</body>
+</html>
